@@ -1,0 +1,12 @@
+# Core dependencies (always required)
+google-auth>=2.22.0
+google-auth-oauthlib>=1.1.0
+google-auth-httplib2>=0.1.1
+google-api-python-client>=2.100.0
+msal>=1.24.0
+requests>=2.31.0
+
+# Optional: better perceptual hashing (install at least one)
+opencv-python>=4.8.0    # preferred (pHash via DCT)
+# Pillow>=10.0.0        # fallback (average hash)
+numpy>=1.24.0           # required by opencv
