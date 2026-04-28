@@ -9,20 +9,23 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 .venv\Scripts\activate
 
 # Run with demo data (no auth needed)
-python photo_dedup.py --demo
+python main.py --demo
 
-# Run full pipeline
-python photo_dedup.py
+# Run full pipeline (google vs onedrive by default)
+python main.py
+
+# Specify sources explicitly
+python main.py --left google --right onedrive
+python main.py --left onedrive --right google
 
 # Single stage only
-python photo_dedup.py --mode filename|datetime|phash
+python main.py --mode filename|datetime|phash
 
 # Export to CSV
-python photo_dedup.py --export out.csv
+python main.py --export out.csv
 
-# Skip one service
-python photo_dedup.py --skip-google
-python photo_dedup.py --skip-onedrive
+# Tests
+pytest test_photo_dedup.py -v
 ```
 
 ## Auth Setup
@@ -35,23 +38,34 @@ Tokens cached at `~/.photo_dedup/` after first login.
 
 ## Architecture
 
-Single-file script (`photo_dedup.py`). Two data classes:
+```text
+models.py       — PhotoMeta, DuplicatePair
+engine.py       — _parse_dt, hashing, _hamming, _better_copy, compare_photos
+report.py       — print_report, export_csv
+sources/
+  base.py       — PhotoSource ABC (name + list_photos)
+  registry.py   — @register decorator, get(name), available()
+  google.py     — GooglePhotosSource  (@register("google"))
+  onedrive.py   — OneDriveSource     (@register("onedrive"))
+cli.py          — _cli, _demo_data
+main.py         — entry point
+```
 
-- `PhotoMeta` — normalized photo record from either service; `phash` computed lazily on demand
-- `DuplicatePair` — matched pair with `match_reason` and `recommended_keep`
+**Adding a new source**: subclass `PhotoSource`, decorate with `@register("name")`, add one import line to `sources/__init__.py`. CLI picks it up automatically.
+
+**Data model**: `PhotoMeta.source` is a free-form string label (e.g. `"google"`). `DuplicatePair` holds `left`/`right` photos; `recommended_keep` returns the winning `source` string or `"tie"`. `to_row()` uses the source names as column prefixes in CSV output.
 
 **3-stage pipeline** in `compare_photos()`:
 1. **Filename** — match on `Path.stem` (no download)
 2. **Datetime** — 1-second bucket index, ±1s tolerance (no download)
 3. **Perceptual hash** — downloads images, computes 64-bit pHash; only runs on unmatched photos from stages 1–2
 
-Each stage skips already-matched IDs via `matched_g` / `matched_o` sets. Stage 3 is O(n×m) on the unmatched remainder.
+Each stage skips already-matched IDs. Stage 3 is O(n×m) on the unmatched remainder.
 
 **Hash backends** (graceful degradation):
-- `opencv` → DCT-based pHash (preferred, in requirements.txt)
-- `Pillow` → average hash (fallback)
-- `hashlib.md5` → exact byte match only (last resort)
 
-`PHASH_THRESHOLD = 10` (Hamming distance) controls perceptual similarity tolerance.
+- `opencv` → DCT pHash
+- `Pillow` → average hash
+- `hashlib.md5` → exact bytes only
 
-**Quality scoring** in `_better_copy()`: megapixels first (>5% difference wins), file size as tiebreaker (>10%).
+`PHASH_THRESHOLD = 10` (Hamming distance) in `engine.py` controls perceptual similarity tolerance.

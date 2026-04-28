@@ -1,24 +1,14 @@
-"""Unit tests for photo_dedup.py — run with: pytest test_photo_dedup.py -v"""
+"""Unit tests — run with: pytest test_photo_dedup.py -v"""
 
 import csv
-import io
-import tempfile
 from datetime import datetime, timezone
-from unittest.mock import patch, MagicMock
 
 import pytest
 
-from photo_dedup import (
-    PhotoMeta,
-    DuplicatePair,
-    _parse_dt,
-    _hamming,
-    _better_copy,
-    compare_photos,
-    export_csv,
-    print_report,
-    _demo_data,
-)
+from models import PhotoMeta, DuplicatePair
+from engine import _parse_dt, _hamming, _better_copy, compare_photos
+from report import export_csv, print_report
+from cli import _demo_data
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
