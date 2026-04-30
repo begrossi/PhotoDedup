@@ -166,7 +166,7 @@ Then add one import to `sources/__init__.py` and the new source appears automati
 
 ## TODO
 
-- [ ] **Filesystem source** — scan a local folder as a source or destination. Enables comparing a cloud library against a local disk, an external drive, or an already-merged archive. Same `PhotoSource` interface; reads EXIF for `taken_at`, computes pHash locally without any API.
+- [x] **Filesystem source** — scan a local folder as a source or destination. Enables comparing a cloud library against a local disk, an external drive, or an already-merged archive. Same `PhotoSource` interface; reads EXIF for `taken_at`, computes pHash locally without any API.
 
 - [ ] **Operate on duplicates** — move the winning copy to a single destination instead of just reporting. After dedup runs, the tool would download/copy the `recommended_keep` file to a target folder (local or cloud) and optionally delete the losing copy from its origin. Dry-run mode first; destructive actions behind an explicit `--execute` flag.
 

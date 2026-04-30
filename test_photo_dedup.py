@@ -1,7 +1,10 @@
 """Unit tests — run with: pytest test_photo_dedup.py -v"""
 
 import csv
+import io
 from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch, MagicMock
 
 import pytest
 
@@ -9,6 +12,7 @@ from models import PhotoMeta, DuplicatePair
 from engine import _parse_dt, _hamming, _better_copy, compare_photos
 from report import export_csv, print_report
 from cli import _demo_data
+from sources.filesystem import FilesystemSource
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -239,6 +243,79 @@ class TestExportCsv:
         out = str(tmp_path / "out.csv")
         export_csv([], out)
         assert not (tmp_path / "out.csv").exists()
+
+
+# ── FilesystemSource ──────────────────────────────────────────────────────────
+
+class TestFilesystemSource:
+    def test_requires_path(self):
+        with pytest.raises(ValueError, match="path"):
+            FilesystemSource()
+
+    def test_rejects_nonexistent_dir(self, tmp_path):
+        with pytest.raises(NotADirectoryError):
+            FilesystemSource(path=str(tmp_path / "nonexistent"))
+
+    def test_rejects_file_path(self, tmp_path):
+        f = tmp_path / "file.txt"
+        f.write_text("x")
+        with pytest.raises(NotADirectoryError):
+            FilesystemSource(path=str(f))
+
+    def test_name_is_folder_name(self, tmp_path):
+        src = FilesystemSource(path=str(tmp_path))
+        assert src.name == tmp_path.name.lower()
+
+    def test_lists_image_files(self, tmp_path):
+        (tmp_path / "photo.jpg").write_bytes(b"fake")
+        (tmp_path / "doc.pdf").write_bytes(b"fake")
+        (tmp_path / "video.mp4").write_bytes(b"fake")
+        src = FilesystemSource(path=str(tmp_path))
+        photos = src.list_photos()
+        assert len(photos) == 1
+        assert photos[0].filename == "photo.jpg"
+
+    def test_recurses_subdirectories(self, tmp_path):
+        sub = tmp_path / "2024"
+        sub.mkdir()
+        (sub / "beach.jpg").write_bytes(b"fake")
+        (tmp_path / "sunset.png").write_bytes(b"fake")
+        src = FilesystemSource(path=str(tmp_path))
+        assert len(src.list_photos()) == 2
+
+    def test_photo_fields(self, tmp_path):
+        img_path = tmp_path / "shot.jpg"
+        img_path.write_bytes(b"fake")
+        src = FilesystemSource(path=str(tmp_path))
+        photos = src.list_photos()
+        p = photos[0]
+        assert p.source == tmp_path.name.lower()
+        assert p.id == str(img_path)
+        assert p.filename == "shot.jpg"
+        assert p.file_size == len(b"fake")
+        assert p.download_url == img_path.as_uri()
+        assert p.taken_at is not None  # falls back to mtime
+
+    def test_mtime_fallback_when_no_exif(self, tmp_path):
+        (tmp_path / "noexif.jpg").write_bytes(b"not a real jpeg")
+        src = FilesystemSource(path=str(tmp_path))
+        photos = src.list_photos()
+        assert photos[0].taken_at is not None
+
+    def test_all_image_extensions_recognized(self, tmp_path):
+        exts = [".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".tif", ".webp", ".heic", ".heif"]
+        for ext in exts:
+            (tmp_path / f"img{ext}").write_bytes(b"x")
+        src = FilesystemSource(path=str(tmp_path))
+        assert len(src.list_photos()) == len(exts)
+
+    def test_integrates_with_compare_photos(self, tmp_path):
+        (tmp_path / "beach.jpg").write_bytes(b"x")
+        fs_photos = FilesystemSource(path=str(tmp_path)).list_photos()
+        cloud_photos = [_photo("google", "g1", "beach.jpg", "2024-07-15T10:30:00")]
+        dupes = compare_photos(fs_photos, cloud_photos, mode="filename")
+        assert len(dupes) == 1
+        assert dupes[0].match_reason == "filename"
 
 
 # ── print_report ─────────────────────────────────────────────────────────────

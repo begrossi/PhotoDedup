@@ -15,11 +15,12 @@ def register(name: str):
     return decorator
 
 
-def get(name: str) -> "PhotoSource":
+def get(name: str, **kwargs) -> "PhotoSource":
     cls = _REGISTRY.get(name)
     if not cls:
         raise ValueError(f"Unknown source '{name}'. Available: {available()}")
-    return cls()
+    # Drop None values so optional constructor args keep their defaults
+    return cls(**{k: v for k, v in kwargs.items() if v is not None})
 
 
 def available() -> list[str]:

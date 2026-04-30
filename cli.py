@@ -48,8 +48,16 @@ def _cli():
         help=f"Left source (default: google). Choices: {registered}",
     )
     parser.add_argument(
+        "--left-path", metavar="PATH",
+        help="Directory path for left source when --left=filesystem",
+    )
+    parser.add_argument(
         "--right", default="onedrive", choices=registered, metavar="SOURCE",
         help=f"Right source (default: onedrive). Choices: {registered}",
+    )
+    parser.add_argument(
+        "--right-path", metavar="PATH",
+        help="Directory path for right source when --right=filesystem",
     )
     parser.add_argument(
         "--mode", choices=["filename", "datetime", "phash", "all"], default="all",
@@ -59,11 +67,16 @@ def _cli():
     parser.add_argument("--demo", action="store_true", help="Run with synthetic data (no auth required)")
     args = parser.parse_args()
 
+    if args.left == "filesystem" and not args.left_path:
+        parser.error("--left-path is required when --left=filesystem")
+    if args.right == "filesystem" and not args.right_path:
+        parser.error("--right-path is required when --right=filesystem")
+
     if args.demo:
         left_photos, right_photos = _demo_data()
     else:
-        left_photos  = sources.get(args.left).list_photos()
-        right_photos = sources.get(args.right).list_photos()
+        left_photos  = sources.get(args.left,  path=args.left_path).list_photos()
+        right_photos = sources.get(args.right, path=args.right_path).list_photos()
 
     duplicates = compare_photos(left_photos, right_photos, mode=args.mode)
     print_report(duplicates)
