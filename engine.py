@@ -1,6 +1,7 @@
 import hashlib
 import io
 import logging
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from typing import Optional
@@ -67,19 +68,45 @@ def _compute_phash_pil(img_bytes: bytes) -> str:
     ).hex()
 
 
+def _compute_phash_video_cv2(url: str) -> Optional[str]:
+    """Extract first frame from a local video (file:// URI) and hash it."""
+    if not url.startswith("file://"):
+        return None
+    path = urllib.parse.unquote(urllib.parse.urlparse(url).path)
+    cap = cv2.VideoCapture(path)
+    ok, frame = cap.read()
+    cap.release()
+    if not ok or frame is None:
+        return None
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    resized = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA)
+    dct = cv2.dct(np.float32(resized))
+    dct_low = dct[:8, :8]
+    median = float(np.median(dct_low))
+    bits = (dct_low > median).flatten().astype(np.uint8)
+    return bytes(
+        int("".join(str(b) for b in bits[i:i+8]), 2) for i in range(0, 64, 8)
+    ).hex()
+
+
 def compute_phash(photo: PhotoMeta) -> Optional[str]:
     if photo.phash:
         return photo.phash
     if not photo.download_url:
         return None
     try:
-        data = _download_bytes(photo.download_url)
-        if _CV2_AVAILABLE:
-            photo.phash = _compute_phash_cv2(data)
-        elif _PIL_AVAILABLE:
-            photo.phash = _compute_phash_pil(data)
+        if photo.is_video:
+            if _CV2_AVAILABLE:
+                photo.phash = _compute_phash_video_cv2(photo.download_url)
+            # No fallback for remote videos — filename/datetime matching covers most cases
         else:
-            photo.phash = hashlib.md5(data).hexdigest()
+            data = _download_bytes(photo.download_url)
+            if _CV2_AVAILABLE:
+                photo.phash = _compute_phash_cv2(data)
+            elif _PIL_AVAILABLE:
+                photo.phash = _compute_phash_pil(data)
+            else:
+                photo.phash = hashlib.md5(data).hexdigest()
     except Exception as exc:
         log.warning("  Could not hash %s (%s): %s", photo.filename, photo.source, exc)
     return photo.phash

@@ -52,6 +52,16 @@ class TestPhotoMetaProperties:
         p = _photo("google", "g1", "noext")
         assert p.ext == ""
 
+    def test_is_video_true(self):
+        for ext in (".mp4", ".mov", ".avi", ".mkv", ".m4v"):
+            p = _photo("google", "g1", f"clip{ext}")
+            assert p.is_video, ext
+
+    def test_is_video_false_for_images(self):
+        for ext in (".jpg", ".png", ".heic"):
+            p = _photo("google", "g1", f"photo{ext}")
+            assert not p.is_video, ext
+
 
 # ── _parse_dt ─────────────────────────────────────────────────────────────────
 
@@ -266,14 +276,15 @@ class TestFilesystemSource:
         src = FilesystemSource(path=str(tmp_path))
         assert src.name == tmp_path.name.lower()
 
-    def test_lists_image_files(self, tmp_path):
+    def test_lists_image_and_video_files(self, tmp_path):
         (tmp_path / "photo.jpg").write_bytes(b"fake")
         (tmp_path / "doc.pdf").write_bytes(b"fake")
-        (tmp_path / "video.mp4").write_bytes(b"fake")
+        (tmp_path / "clip.mp4").write_bytes(b"fake")
         src = FilesystemSource(path=str(tmp_path))
         photos = src.list_photos()
-        assert len(photos) == 1
-        assert photos[0].filename == "photo.jpg"
+        assert len(photos) == 2
+        names = {p.filename for p in photos}
+        assert names == {"photo.jpg", "clip.mp4"}
 
     def test_recurses_subdirectories(self, tmp_path):
         sub = tmp_path / "2024"
@@ -308,6 +319,26 @@ class TestFilesystemSource:
             (tmp_path / f"img{ext}").write_bytes(b"x")
         src = FilesystemSource(path=str(tmp_path))
         assert len(src.list_photos()) == len(exts)
+
+    def test_all_video_extensions_recognized(self, tmp_path):
+        exts = [".mp4", ".mov", ".avi", ".mkv", ".m4v", ".3gp", ".wmv", ".flv", ".webm", ".mts", ".m2ts"]
+        for ext in exts:
+            (tmp_path / f"vid{ext}").write_bytes(b"x")
+        src = FilesystemSource(path=str(tmp_path))
+        photos = src.list_photos()
+        assert len(photos) == len(exts)
+        assert all(p.is_video for p in photos)
+
+    def test_video_fields(self, tmp_path):
+        vid_path = tmp_path / "clip.mp4"
+        vid_path.write_bytes(b"fake")
+        src = FilesystemSource(path=str(tmp_path))
+        photos = src.list_photos()
+        p = photos[0]
+        assert p.filename == "clip.mp4"
+        assert p.is_video
+        assert p.taken_at is not None  # falls back to mtime
+        assert p.download_url == vid_path.as_uri()
 
     def test_integrates_with_compare_photos(self, tmp_path):
         (tmp_path / "beach.jpg").write_bytes(b"x")

@@ -42,6 +42,7 @@ class GooglePhotosSource(PhotoSource):
             resp = service.mediaItems().list(**body).execute()  # type: ignore[attr-defined]
             for item in resp.get("mediaItems", []):
                 meta = item.get("mediaMetadata", {})
+                is_video = "video" in meta
                 photos.append(PhotoMeta(
                     source=self.name,
                     id=item["id"],
@@ -49,7 +50,7 @@ class GooglePhotosSource(PhotoSource):
                     taken_at=_parse_dt(meta.get("creationTime")),
                     width=int(meta.get("width", 0)),
                     height=int(meta.get("height", 0)),
-                    download_url=item.get("baseUrl", "") + "=d",
+                    download_url=item.get("baseUrl", "") + ("=dv" if is_video else "=d"),
                 ))
             log.info("  Google Photos: %d items so far…", len(photos))
             page_token = resp.get("nextPageToken")

@@ -3,6 +3,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".bmp", ".tiff", ".tif"}
+_VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".m4v", ".3gp", ".wmv", ".flv", ".webm", ".mts", ".m2ts"}
+_MEDIA_EXTS = _IMAGE_EXTS | _VIDEO_EXTS
+
 
 @dataclass
 class PhotoMeta:
@@ -27,6 +31,10 @@ class PhotoMeta:
     @property
     def ext(self) -> str:
         return Path(self.filename).suffix.lower()
+
+    @property
+    def is_video(self) -> bool:
+        return self.ext in _VIDEO_EXTS
 
 
 @dataclass

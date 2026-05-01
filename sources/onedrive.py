@@ -15,6 +15,8 @@ _AUTHORITY  = "https://login.microsoftonline.com/common"
 _SCOPES     = ["Files.Read", "Files.Read.All"]
 _GRAPH      = "https://graph.microsoft.com/v1.0"
 _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".bmp", ".tiff", ".tif"}
+_VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".m4v", ".3gp", ".wmv", ".flv", ".webm", ".mts", ".m2ts"}
+_MEDIA_EXTS = _IMAGE_EXTS | _VIDEO_EXTS
 
 try:
     import msal
@@ -48,16 +50,17 @@ class OneDriveSource(PhotoSource):
                     _walk(f"{_GRAPH}/me/drive/items/{item['id']}/children")
                 elif "file" in item:
                     fname = item.get("name", "").lower()
-                    if Path(fname).suffix in _IMAGE_EXTS:
+                    if Path(fname).suffix in _MEDIA_EXTS:
                         fi  = item.get("fileSystemInfo", {})
                         img = item.get("image", {})
+                        vid = item.get("video", {})
                         photos.append(PhotoMeta(
                             source=self.name,
                             id=item["id"],
                             filename=fname,
                             taken_at=_parse_dt(fi.get("createdDateTime") or fi.get("lastModifiedDateTime")),
-                            width=img.get("width", 0),
-                            height=img.get("height", 0),
+                            width=img.get("width", 0) or vid.get("width", 0),
+                            height=img.get("height", 0) or vid.get("height", 0),
                             file_size=item.get("size", 0),
                             download_url=item.get("@microsoft.graph.downloadUrl", ""),
                         ))
@@ -66,7 +69,7 @@ class OneDriveSource(PhotoSource):
                 _walk(next_link)
 
         _walk(f"{_GRAPH}/me/drive/root/children")
-        log.info("OneDrive: %d total image files.", len(photos))
+        log.info("OneDrive: %d total media files.", len(photos))
         return photos
 
     def _auth(self) -> str:

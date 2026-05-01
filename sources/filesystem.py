@@ -3,13 +3,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from models import PhotoMeta
+from models import PhotoMeta, _VIDEO_EXTS, _MEDIA_EXTS
 from sources.base import PhotoSource
 from sources.registry import register
 
 log = logging.getLogger("photo_dedup")
-
-_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".bmp", ".tiff", ".tif"}
 
 # EXIF tag IDs
 _EXIF_DATETIME_ORIGINAL = 36867
@@ -21,6 +19,12 @@ try:
     _PIL_AVAILABLE = True
 except ImportError:
     _PIL_AVAILABLE = False
+
+try:
+    import cv2 as _cv2
+    _CV2_AVAILABLE = True
+except ImportError:
+    _CV2_AVAILABLE = False
 
 
 @register("filesystem")
@@ -45,12 +49,17 @@ class FilesystemSource(PhotoSource):
         log.info("Scanning filesystem: %s", self._root)
 
         for filepath in sorted(self._root.rglob("*")):
-            if filepath.suffix.lower() not in _IMAGE_EXTS:
+            ext = filepath.suffix.lower()
+            if ext not in _MEDIA_EXTS:
                 continue
 
-            width, height, taken_at = self._read_image_meta(filepath)
-            if taken_at is None:
+            if ext in _VIDEO_EXTS:
+                width, height = self._read_video_meta(filepath)
                 taken_at = self._mtime(filepath)
+            else:
+                width, height, taken_at = self._read_image_meta(filepath)
+                if taken_at is None:
+                    taken_at = self._mtime(filepath)
 
             photos.append(PhotoMeta(
                 source=self.name,
@@ -63,8 +72,21 @@ class FilesystemSource(PhotoSource):
                 download_url=filepath.as_uri(),  # file:// URI, works with urllib
             ))
 
-        log.info("Filesystem (%s): %d image files.", self._root, len(photos))
+        log.info("Filesystem (%s): %d media files.", self._root, len(photos))
         return photos
+
+    def _read_video_meta(self, path: Path) -> tuple[int, int]:
+        """Return (width, height) for a video file using cv2; (0, 0) on failure."""
+        if not _CV2_AVAILABLE:
+            return 0, 0
+        try:
+            cap = _cv2.VideoCapture(str(path))
+            w = int(cap.get(_cv2.CAP_PROP_FRAME_WIDTH))
+            h = int(cap.get(_cv2.CAP_PROP_FRAME_HEIGHT))
+            cap.release()
+            return w, h
+        except Exception:
+            return 0, 0
 
     def _read_image_meta(self, path: Path) -> tuple[int, int, Optional[datetime]]:
         """Return (width, height, taken_at). All fields 0/None on failure."""
